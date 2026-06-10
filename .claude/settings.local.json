@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(Get-ChildItem -Recurse \"C:\\\\Users\\\\pdvz1\\\\Documents\\\\7-Semestre\\\\Programación Gráfica y Multimedia II\\\\Naves\\\\src\")",
+      "Bash(Select-Object FullName)",
+      "Bash(copy \"C:\\\\Users\\\\pdvz1\\\\Downloads\\\\estrella.png\" \"C:\\\\Users\\\\pdvz1\\\\Documents\\\\7-Semestre\\\\Programación Gráfica y Multimedia II\\\\Naves\\\\assets\\\\estrella.png\")"
+    ]
+  }
+}

@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Star Wars: Persecución en el Espacio</title>
+    <script src="https://cdn.jsdelivr.net/npm/phaser@3.60.0/dist/phaser.min.js"></script>
+    <style>
+        body { margin: 0; background-color: #000; display: flex; justify-content: center; align-items: center; height: 100vh; overflow: hidden; }
+        canvas { box-shadow: 0 0 20px rgba(0, 150, 255, 0.5); }
+    </style>
+</head>
+<body>
+
+<script>
+const config = {
+    type: Phaser.AUTO,
+    width: 800,
+    height: 600,
+    physics: {
+        default: 'arcade',
+        arcade: { gravity: { y: 0 }, debug: false }
+    },
+    scene: { preload: preload, create: create, update: update }
+};
+
+const game = new Phaser.Game(config);
+
+let xWing;
+let tieFighter;
+let asteroides;
+let fondo;
+let cursores;
+let puntuacion = 0;
+let textoPuntuacion;
+let textoGameOver;
+let juegoTerminado = false;
+let velocidadFondo = 3;
+
+function preload() {
+    // Generamos gráficos simples con Canvas para no necesitar archivos externos de imágenes
+    this.textures.addCanvas('espacio', crearGraficoEspacio());
+    this.textures.addCanvas('xwing', crearGraficoXWing());
+    this.textures.addCanvas('tie', crearGraficoTie());
+    this.textures.addCanvas('asteroide', crearGraficoAsteroide());
+}
+
+function create() {
+    // 1. Fondo infinito (TileSprite)
+    fondo = this.add.tileSprite(400, 300, 800, 600, 'espacio');
+
+    // 2. Jugador (X-Wing)
+    xWing = this.physics.add.sprite(400, 450, 'xwing');
+    xWing.setCollideWorldBounds(true);
+    xWing.setBodySize(40, 40);
+
+    // 3. Enemigo (Caza TIE) que persigue
+    tieFighter = this.physics.add.sprite(400, 550, 'tie');
+    tieFighter.setCollideWorldBounds(true);
+
+    // 4. Grupo de Asteroides
+    asteroides = this.physics.add.group();
+
+    // Evento para generar asteroides continuamente
+    this.time.addEvent({
+        delay: 1000,
+        callback: generarAsteroide,
+        callbackScope: this,
+        loop: true
+    });
+
+    // 5. Controles
+    cursores = this.input.keyboard.createCursorKeys();
+
+    // 6. Interfaz de usuario (UI)
+    textoPuntuacion = this.add.text(16, 16, 'Distancia: 0m', { fontSize: '24px', fill: '#fff', fontFamily: 'Courier' });
+    textoGameOver = this.add.text(400, 300, 'GAME OVER\nPresiona ESPACIO para reiniciar', { 
+        fontSize: '32px', fill: '#ff0000', align: 'center', fontFamily: 'Courier' 
+    }).setOrigin(0.5).setVisible(false);
+
+    // 7. Colisiones y Solapamientos
+    this.physics.add.collider(xWing, asteroides, chocarFrenazo, null, this);
+    this.physics.add.overlap(tieFighter, xWing, atraparJugador, null, this);
+}
+
+function update() {
+    if (juegoTerminado) {
+        if (cursores.space.isDown) {
+            reiniciarJuego.call(this);
+        }
+        return;
+    }
+
+    // Movimiento del fondo (Efecto Scroll Infinito hacia abajo)
+    fondo.tilePositionY -= velocidadFondo;
+
+    // Aumento progresivo de la puntuación (simulando distancia)
+    puntuacion += 1;
+    textoPuntuacion.setText('Distancia: ' + puntuacion + 'm');
+
+    // Movimiento del X-Wing con las flechas del teclado
+    xWing.setVelocity(0);
+
+    if (cursores.left.isDown) {
+        xWing.setVelocityX(-300);
+    } else if (cursores.right.isDown) {
+        xWing.setVelocityX(300);
+    }
+
+    if (cursores.up.isDown) {
+        xWing.setVelocityY(-200);
+    } else if (cursores.down.isDown) {
+        xWing.setVelocityY(200);
+    }
+
+    // Lógica de persecución del Caza TIE
+    // Se mueve horizontalmente hacia el X-Wing
+    if (tieFighter.x < xWing.x - 10) {
+        tieFighter.setVelocityX(150);
+    } else if (tieFighter.x > xWing.x + 10) {
+        tieFighter.setVelocityX(-150);
+    } else {
+        tieFighter.setVelocityX(0);
+    }
+
+    // Comportamiento de aproximación vertical del TIE
+    // Si el jugador se frena o va muy atrás, el TIE se acerca más rápido
+    let distanciaY = xWing.y - tieFighter.y;
+    if (distanciaY > 80) {
+        tieFighter.setVelocityY(-50);
+    } else {
+        tieFighter.setVelocityY(xWing.body.velocity.y); // Acompaña el ritmo
+    }
+
+    // Limpieza de asteroides que salen de la pantalla
+    asteroides.children.iterate(function (asteroide) {
+        if (asteroide && asteroide.y > 650) {
+            asteroide.destroy();
+        }
+    });
+}
+
+function generarAsteroide() {
+    if (juegoTerminado) return;
+
+    let x = Phaser.Math.Between(50, 750);
+    let asteroide = asteroides.create(x, -50, 'asteroide');
+    
+    // Los asteroides caen hacia abajo
+    asteroide.setVelocityY(Phaser.Math.Between(200, 400));
+    asteroide.setAngularVelocity(Phaser.Math.Between(-100, 100)); // Rotación física
+    asteroide.setCircle(20);
+}
+
+function chocarFrenazo(jugador, asteroide) {
+    // Si chocas un asteroide, te frena bruscamente hacia atrás exponiéndote al TIE
+    asteroide.destroy();
+    jugador.y += 40; 
+    this.cameras.main.shake(200, 0.02);
+}
+
+function atraparJugador(enemigo, jugador) {
+    // Si el caza TIE alcanza la posición del X-Wing, termina la partida
+    this.physics.pause();
+    juegoTerminado = true;
+    textoGameOver.setVisible(true);
+    fondo.tilePositionY = fondo.tilePositionY; // Detener scroll
+}
+
+function reiniciarJuego() {
+    juegoTerminado = false;
+    textoGameOver.setVisible(false);
+    puntuacion = 0;
+    xWing.setPosition(400, 450);
+    tieFighter.setPosition(400, 550);
+    asteroides.clear(true, true);
+    this.physics.resume();
+}
+
+// === FUNCIONES AUXILIARES PARA GENERAR TEXTURAS SIN DEPENDER DE IMÁGENES EXTERNAS ===
+
+function crearGraficoEspacio() {
+    let canvas = document.createElement('canvas');
+    canvas.width = 800; canvas.height = 600;
+    let ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#050510'; ctx.fillRect(0, 0, 800, 600);
+    ctx.fillStyle = '#ffffff';
+    for(let i=0; i<80; i++) { ctx.fillRect(Math.random()*800, Math.random()*600, Math.random()*2+1, Math.random()*2+1); }
+    return canvas;
+}
+
+function crearGraficoXWing() {
+    let canvas = document.createElement('canvas');
+    canvas.width = 60; canvas.height = 60;
+    let ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#dcdcdc'; // Fuselaje blanco/gris
+    ctx.fillRect(26, 5, 8, 50); // Cuerpo central
+    ctx.fillStyle = '#ff4500'; // Detalles rojos/naranjas
+    ctx.fillRect(5, 25, 50, 4); // Alas extendidas
+    ctx.fillStyle = '#a9a9a9';
+    ctx.fillRect(2, 15, 6, 25); ctx.fillRect(52, 15, 6, 25); // Cañones láser
+    ctx.fillStyle = '#00ffff'; ctx.fillRect(28, 20, 4, 8); // Cabina azul
+    return canvas;
+}
+
+function crearGraficoTie() {
+    let canvas = document.createElement('canvas');
+    canvas.width = 60; canvas.height = 60;
+    let ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#4a5568'; // Paneles solares negros/grises oscuros
+    ctx.fillRect(5, 5, 6, 50); ctx.fillRect(49, 5, 6, 50); // Alas laterales
+    ctx.fillStyle = '#718096'; // Soporte central
+    ctx.fillRect(11, 27, 38, 6); 
+    ctx.beginPath(); ctx.arc(30, 30, 10, 0, Math.PI * 2); ctx.fillStyle = '#718096'; ctx.fill(); // Cabina redonda
+    ctx.beginPath(); ctx.arc(30, 30, 5, 0, Math.PI * 2); ctx.fillStyle = '#00ff00'; ctx.fill(); // Ventana verde
+    return canvas;
+}
+
+function crearGraficoAsteroide() {
+    let canvas = document.createElement('canvas');
+    canvas.width = 50; canvas.height = 50;
+    let ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#5a4d41';
+    ctx.beginPath();
+    ctx.moveTo(25, 5); ctx.lineTo(42, 12); ctx.lineTo(45, 32); ctx.lineTo(32, 45);
+    ctx.lineTo(12, 40); ctx.lineTo(5, 22); ctx.closePath(); ctx.fill();
+    // Detalles de cráteres
+    ctx.fillStyle = '#3c332a'; ctx.beginPath(); ctx.arc(20, 20, 5, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(32, 32, 4, 0, Math.PI*2); ctx.fill();
+    return canvas;
+}
+</script>
+
+</body>
+</html>
